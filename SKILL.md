@@ -9,6 +9,8 @@ description: >
   or any request involving podcast/interview text that needs topic segmentation, summaries,
   or readability improvements. Also trigger when the user mentions "播客", "文字稿", "对谈",
   "访谈", "对话记录" in the context of formatting or structuring.
+  This skill handles formatting ONLY — it does not translate. If the user wants to translate a
+  formatted transcript, use the podtranslate skill instead.
 ---
 
 # Podcast Transcript Formatter
@@ -45,6 +47,21 @@ Use "Speaker A" / "Speaker B" (or equivalent in the transcript's language) as la
 **Large sections of garbled text, missing chunks, or machine-generated noise:** Tell the user what you found, offer to proceed with best-effort formatting while noting which sections may be unreliable, and let the user decide.
 
 **Minor issues** (occasional typos, inconsistent label formatting like mixing "张三:" and "张三："): Silently normalize and proceed — these do not warrant a warning.
+
+### Content Filtering
+
+Real-world podcast transcripts contain content that is not part of the conversation itself. Handle these categories before formatting:
+
+**Ad reads and sponsor segments:** Podcasts commonly embed mid-roll advertisements, sponsor messages, and promotional segments (e.g., "Real quick message from our sponsor...", "Head to dive.club/lovable to try..."). Remove these entirely from the output. Do not mention their removal or leave placeholders. If a sponsor segment is woven into the conversation in a way that makes it ambiguous (e.g., a guest genuinely discussing a tool they use, which also happens to be a sponsor), keep the substantive discussion and remove only the explicit promotional call-to-action.
+
+**Intro and outro:** Podcast intros typically include theme music descriptions, show name, host introduction, and a preview of the episode. Outros include sign-offs, partner lists, and calls to action. Handle them as follows:
+- **Intro:** Condense to the essential context (who the guest is, why they're on the show) and fold it into the first topic segment naturally. Remove boilerplate show introductions, music descriptions, and "welcome to the show" phrasing.
+- **Outro:** Remove entirely. Sign-offs, partner lists, and "check out our sponsors" content add no value to the formatted document. If the closing exchange contains a genuinely substantive final thought or memorable line, keep that and end the document there.
+
+**Non-verbal annotations:** Transcription tools often insert annotations like `[music]`, `[laughter]`, `[clears throat]`, `[applause]`, `[inaudible]`, etc.
+- **Remove:** `[music]`, `[clears throat]`, `[snorts]`, `[applause]`, and other background/ambient annotations that carry no conversational meaning.
+- **Preserve (sparingly):** `[laughter]` or `[laughs]` when it provides important context for the tone of what's being said (e.g., a speaker laughing at their own admission signals self-awareness). Convert to a natural parenthetical: （笑） or (laughs). Do not preserve every instance — only when removing it would change how the reader interprets the statement.
+- **Flag:** `[inaudible]` sections should be kept as-is so the reader knows content is missing. Do not guess at inaudible content.
 
 ## Output Structure
 
@@ -88,6 +105,34 @@ Format as a blockquote:
 ```markdown
 > [Overview content in the transcript's language]
 ```
+
+### Table of Contents (for long transcripts)
+
+When the formatted output contains **5 or more topic segments**, insert a table of contents between the Opening Overview and the first topic segment. Format as a simple list of topic headings linking to their anchors:
+
+**Chinese:**
+```markdown
+---
+
+- [话题一：AI 正在改变「好设计」的评判标准](#话题一ai-正在改变好设计的评判标准而不只是工具)
+- [话题二：自主式设计系统——什么该自动化](#话题二自主式设计系统什么该自动化什么不该)
+- ...
+
+---
+```
+
+**English:**
+```markdown
+---
+
+- [Topic 1: AI Is Changing the Standard of "Good Design"](#topic-1-ai-is-changing-the-standard-of-good-design-not-just-the-tools)
+- [Topic 2: Agentic Design Systems](#topic-2-agentic-design-systems)
+- ...
+
+---
+```
+
+Use horizontal rules (`---`) above and below to visually separate the TOC from surrounding content. For transcripts with fewer than 5 segments, omit the TOC — it adds clutter without value.
 
 ### 3. Structured Body
 
@@ -172,7 +217,7 @@ When a speaker says something particularly sharp, memorable, or quotable, mark i
 **Rules for key quotes:**
 - Be selective. The number of quotes should scale with the length and density of the conversation — roughly one quote per 3-5 topic segments is a good baseline. A short transcript might have 1-2; a very long one might have 6-8. The guiding principle: if everything is highlighted, nothing is highlighted. Only mark quotes that genuinely stand out.
 - A good key quote is one that: captures a core argument in memorable phrasing, is surprising or counter-intuitive, or crystallizes what an entire segment is about
-- Keep the quote in the speaker's original words (cleaned of filler, but preserving their voice)
+- Keep the quote in the speaker's original words (cleaned of filler, but preserving their voice).
 - The quote is extracted from the dialogue flow and displayed as a callout, with the surrounding context remaining in place
 
 ## Editing Guidelines
@@ -182,6 +227,7 @@ When a speaker says something particularly sharp, memorable, or quotable, mark i
 - Remove false starts and self-corrections where the meaning is clear without them
 - Remove purely phatic responses that add no content (e.g., "对" "嗯嗯" "right right" "yeah yeah" when they're just backchannel)
 - Lightly smooth grammar where spoken syntax is confusing in written form
+- Remove non-verbal annotations that carry no conversational meaning (`[music]`, `[clears throat]`, etc.) — see Content Filtering section for detailed rules
 
 ### What to preserve
 - The speaker's distinctive vocabulary and phrasing — do not homogenize their voices
@@ -200,10 +246,38 @@ For long transcripts:
 2. If the output is very long, it's OK — a well-structured long document is far more usable than a short one that drops content.
 3. If you must prioritize due to output limits: keep ALL segment headings and summaries complete, and if any dialogue must be condensed, condense the less substantive exchanges while preserving the key moments in full.
 
+### Condensation stance
+
+The default approach is **light editorial cleaning**: remove spoken artifacts (filler words, false starts, phatic responses) and lightly smooth grammar, but preserve every substantive dialogue turn. This typically produces output that is 70-85% of the original transcript length.
+
+Concrete rules:
+- **Preserve every speaker turn that contains a substantive point, question, or reaction.** If a speaker said it and it carries meaning, it stays.
+- **Do not merge multiple dialogue turns into one.** If there were three back-and-forth exchanges, the output should still have three back-and-forth exchanges, not a single paragraph summary.
+- **Do not paraphrase.** Clean up how something was said (remove filler, smooth syntax), but do not change what was said. The words should still be recognizably the speaker's.
+- **Redundancy:** When a speaker makes the same point multiple times with different phrasing, keep the most articulate version and cut the others. But "the same point stated twice" is not the same as "two related points" — when in doubt, keep both.
+
+A simple self-check: if you find yourself writing "他们讨论了……" / "They discussed..." or narrating what happened instead of showing the dialogue, you have over-compressed. Back up and preserve the actual exchange.
+
+Do NOT produce a summary or synopsis — the output is still a transcript, not a report. Every topic segment should contain actual dialogue, not a description of what was discussed.
+
 ## Language
 
+### Default behavior
 - Match the language of the transcript. All added structural elements (headings, summaries, overview, metadata labels) should use the same language as the transcript.
 - If the transcript mixes languages, follow the dominant language for structural elements.
+
+### Translation
+This skill does NOT translate transcripts. If the user requests translation (e.g., "翻译成中文", "output in Chinese", "translate to Japanese"), direct them to use the `podtranslate` skill instead. The podscript skill always outputs in the same language as the input transcript.
+
+## Output Destination
+
+**Never overwrite the original transcript file.** Always write the formatted output to a new `.md` file.
+
+Naming rules:
+- If the input is a file, create the output in the **same directory** as the original file, appending `_formatted` before the extension. Example: `transcript.md` → `transcript_formatted.md`, `EP01.txt` → `EP01_formatted.md`
+- If the input is pasted text (not a file), save to the user's Desktop (`~/Desktop/`). Derive the filename from the document title, removing invalid filename characters and keeping it concise. Examples: `设计系统正在发生什么变化.md`, `How_Design_Systems_Are_Changing.md`
+
+If the user specifies a different path or filename, use that instead. Always confirm the saved file path after writing.
 
 ## What NOT to Do
 
